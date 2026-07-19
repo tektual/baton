@@ -1,0 +1,55 @@
+{
+  plugins: {
+    allow: ["baton"],
+    entries: {
+      baton: {
+        enabled: true,
+        config: {
+          defaultMode: "standard",
+          alwaysSpawn: true,
+          plannerRequired: true,
+          plannerTier: "strong_reasoning",
+          maxConcurrentPerProvider: 3,
+          maxConcurrentPerModel: 1,
+          prioritizeRecentModels: true,
+          modelRecencyPreferredFraction: 0.3,
+          autoAssignCapabilityTiers: true,
+          autoAllowCapabilityTierModels: false,
+          metadataLongContextThreshold: 1000000,
+          cooldownMsAfter429: 180000,
+          cooldownMsAfterTimeout: 90000,
+          reasoningEffort: {
+            enabled: true,
+            default: "medium",
+            highRiskDefault: "max",
+            byTier: {
+              fast: "low",
+              balanced: "medium",
+              code: "max",
+              long_context: "high",
+              strong_reasoning: "high",
+              creative: "high",
+              multimodal: "medium"
+            },
+            providerAliases: {
+              nvidia3: { supported: true, maxEffort: "max", parameter: "reasoningEffort" }
+            }
+          },
+          auditLedger: true,
+          validateRegistryOnRoute: true,
+          routeResyncLive: false,
+          autoPruneMissingModels: true,
+          rateLimits: {
+            providers: {
+              openai: { minute: 20, hour: 500, day: 5000 },
+              anthropic: { minute: 10, hour: 250, day: 2500 }
+            },
+            models: {
+              "anthropic/claude-sonnet": { minute: 8, hour: 160, day: 1600 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

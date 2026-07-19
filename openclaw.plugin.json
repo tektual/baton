@@ -1,0 +1,435 @@
+{
+  "id": "baton",
+  "name": "Baton",
+  "description": "Planner-first sub-agent orchestration, model routing, provider rate-limit coordination, and conversational Baton model management.",
+  "version": "2.12.3",
+  "contracts": {
+    "tools": [
+      "baton_plan",
+      "baton_route_model",
+      "baton_release_lease",
+      "baton_scan_models",
+      "baton_list_models",
+      "baton_resync_models",
+      "baton_allow_model",
+      "baton_remove_model",
+      "baton_block_model",
+      "baton_unblock_model",
+      "baton_block_provider",
+      "baton_unblock_provider",
+      "baton_assign_tier",
+      "baton_set_mode",
+      "baton_set_rate_limit",
+      "baton_clear_rate_limit",
+      "baton_chat_menu",
+      "baton_chat_menu_select",
+      "baton_status",
+      "baton_validate"
+    ]
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "skills": [
+    "skills/baton"
+  ],
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "default": true
+      },
+      "defaultMode": {
+        "type": "string",
+        "enum": [
+          "quick",
+          "standard",
+          "careful",
+          "cheap",
+          "high-confidence",
+          "creative",
+          "private",
+          "rate-safe"
+        ],
+        "default": "standard"
+      },
+      "alwaysSpawn": {
+        "type": "boolean",
+        "default": true
+      },
+      "plannerRequired": {
+        "type": "boolean",
+        "default": true
+      },
+      "plannerTier": {
+        "type": "string",
+        "enum": [
+          "fast",
+          "balanced",
+          "code",
+          "long_context",
+          "strong_reasoning",
+          "creative",
+          "multimodal"
+        ],
+        "default": "strong_reasoning"
+      },
+      "maxConcurrentPerProvider": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 3
+      },
+      "maxConcurrentPerModel": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 1
+      },
+      "leaseTtlMs": {
+        "type": "integer",
+        "minimum": 10000,
+        "maximum": 3600000,
+        "default": 900000
+      },
+      "lockStaleMs": {
+        "type": "integer",
+        "minimum": 1000,
+        "maximum": 600000,
+        "default": 30000
+      },
+      "cooldownMsAfter429": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400000,
+        "default": 180000
+      },
+      "cooldownMsAfterTimeout": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400000,
+        "default": 90000
+      },
+      "stateDir": {
+        "type": "string"
+      },
+      "openclawConfigPath": {
+        "type": "string"
+      },
+      "enableHooks": {
+        "type": "boolean",
+        "default": false
+      },
+      "auditLedger": {
+        "type": "boolean",
+        "default": true
+      },
+      "allowCustomConfigPath": {
+        "type": "boolean",
+        "default": false
+      },
+      "allowUndiscoveredModels": {
+        "type": "boolean",
+        "default": false
+      },
+      "rateLimits": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "providers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "minute": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000000
+                },
+                "day": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000000
+                }
+              }
+            },
+            "default": {}
+          },
+          "models": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "minute": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "hour": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000000
+                },
+                "day": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000000
+                }
+              }
+            },
+            "default": {}
+          }
+        },
+        "default": {
+          "providers": {},
+          "models": {}
+        }
+      },
+      "allowStaleModelRouting": {
+        "type": "boolean",
+        "default": false,
+        "description": "If true, route models from Baton allowlist even when not present in the current model registry. Production default is false."
+      },
+      "autoResyncBeforeRoute": {
+        "type": "boolean",
+        "default": true,
+        "description": "If true, refresh the model registry before routing when the registry is missing or stale."
+      },
+      "registryMaxAgeMs": {
+        "type": "integer",
+        "minimum": 10000,
+        "maximum": 86400000,
+        "default": 300000
+      },
+      "autoPruneMissingModels": {
+        "type": "boolean",
+        "default": true,
+        "description": "If true, scan/resync prunes allowlist and tiers that reference models missing from the current registry."
+      },
+      "validateRegistryOnRoute": {
+        "type": "boolean",
+        "default": true,
+        "description": "If true, refresh and validate the model registry before each route so stale allowlist entries cannot route."
+      },
+      "routeResyncLive": {
+        "type": "boolean",
+        "default": false,
+        "description": "If true, baton_route_model may invoke live model discovery during route validation. Defaults false to avoid expensive CLI calls on every route."
+      },
+      "prioritizeRecentModels": {
+        "type": "boolean",
+        "default": true,
+        "description": "If true, Baton prefers the newest configured/discovered models and treats older models as fallback candidates."
+      },
+      "modelRecencyPreferredFraction": {
+        "type": "number",
+        "minimum": 0.05,
+        "maximum": 0.8,
+        "default": 0.3,
+        "description": "Fraction of non-legacy discovered models treated as preferred/frontline by recency scoring. Defaults to newest 30%."
+      },
+      "autoAssignCapabilityTiers": {
+        "type": "boolean",
+        "default": true,
+        "description": "If true, resync/scan adds allowed models with context/vision metadata to long_context or multimodal tiers automatically."
+      },
+      "autoAllowCapabilityTierModels": {
+        "type": "boolean",
+        "default": false,
+        "description": "If true, resync/scan may add discovered capability-qualified models to the allowlist for capability tiers. Production default is false; model selection stays explicit."
+      },
+      "metadataLongContextThreshold": {
+        "type": "integer",
+        "minimum": 16000,
+        "maximum": 5000000,
+        "default": 1000000,
+        "description": "Context-window token threshold used to suggest or auto-assign the long_context tier. Default is 1M tokens."
+      },
+      "reasoningEffort": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Adaptive reasoning/thinking effort hints returned by baton_route_model for models/providers that support controllable reasoning effort.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "default": {
+            "type": "string",
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "max",
+              "auto"
+            ],
+            "default": "medium"
+          },
+          "highRiskDefault": {
+            "type": "string",
+            "enum": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "max",
+              "auto"
+            ],
+            "default": "max"
+          },
+          "unsupportedBehavior": {
+            "type": "string",
+            "enum": [
+              "omit",
+              "include_advisory"
+            ],
+            "default": "omit"
+          },
+          "providerAliases": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "supported": {
+                  "type": "boolean"
+                },
+                "maxEffort": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "minimal",
+                    "low",
+                    "medium",
+                    "high",
+                    "max",
+                    "auto"
+                  ]
+                },
+                "parameter": {
+                  "type": "string"
+                }
+              }
+            },
+            "default": {}
+          },
+          "byTier": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "max",
+                "auto"
+              ]
+            },
+            "default": {
+              "fast": "low",
+              "balanced": "medium",
+              "code": "max",
+              "long_context": "high",
+              "strong_reasoning": "high",
+              "creative": "high",
+              "multimodal": "medium"
+            }
+          },
+          "byRole": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "max",
+                "auto"
+              ]
+            },
+            "default": {
+              "planner_orchestrator": "high",
+              "validator": "high",
+              "security_reviewer": "max",
+              "compliance_reviewer": "high",
+              "brand_safety_reviewer": "high",
+              "analyst": "high",
+              "data_analyst": "high",
+              "bi_analyst": "high",
+              "coder": "max",
+              "automation_agent": "high",
+              "integration_agent": "high",
+              "researcher": "medium",
+              "writer": "medium",
+              "social_media_manager": "medium",
+              "creative_director": "max",
+              "designer": "max",
+              "ux_designer": "max",
+              "ui_designer": "max",
+              "product_designer": "max",
+              "art_director": "max",
+              "customer_support_agent": "low"
+            }
+          }
+        },
+        "default": {
+          "enabled": true,
+          "default": "medium",
+          "highRiskDefault": "max",
+          "unsupportedBehavior": "omit",
+          "byTier": {
+            "fast": "low",
+            "balanced": "medium",
+            "code": "max",
+            "long_context": "high",
+            "strong_reasoning": "high",
+            "creative": "high",
+            "multimodal": "medium"
+          },
+          "byRole": {
+            "planner_orchestrator": "high",
+            "validator": "high",
+            "security_reviewer": "max",
+            "compliance_reviewer": "high",
+            "brand_safety_reviewer": "high",
+            "analyst": "high",
+            "data_analyst": "high",
+            "bi_analyst": "high",
+            "coder": "max",
+            "automation_agent": "high",
+            "integration_agent": "high",
+            "researcher": "medium",
+            "writer": "medium",
+            "social_media_manager": "medium",
+            "designer": "max",
+            "ux_designer": "max",
+            "ui_designer": "max",
+            "product_designer": "max",
+            "art_director": "max",
+            "creative_director": "max",
+            "customer_support_agent": "low"
+          },
+          "providerAliases": {}
+        }
+      }
+    }
+  },
+  "developer": "tektual",
+  "publisher": "tektual"
+}
